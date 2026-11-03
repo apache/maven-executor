@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 
 import org.apache.maven.executor.Environment;
 import org.apache.maven.executor.Executor;
@@ -31,6 +32,7 @@ import org.apache.maven.executor.MavenExecutorTestSupport;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Embedded executor UT
@@ -64,5 +66,15 @@ public class EmbeddedMavenExecutorTest extends MavenExecutorTestSupport {
                     result.exitCode().orElse(-1),
                     result.stdOutString().orElse("") + result.stdErrString().orElse(""));
         }
+    }
+
+    @Test
+    void executionTimeoutIsRejected() throws Exception {
+        ExecutorRequest request = customizedRequest()
+                .argument("validate")
+                .executionTimeout(Duration.ofMillis(1))
+                .build();
+        Executor executor = createAndMemoizeExecutor(Paths.get(Environment.MAVEN3_HOME));
+        assertThrows(IllegalArgumentException.class, () -> executor.execute(request));
     }
 }
