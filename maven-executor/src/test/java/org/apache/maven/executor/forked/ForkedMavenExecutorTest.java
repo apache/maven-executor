@@ -18,19 +18,24 @@
  */
 package org.apache.maven.executor.forked;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.maven.executor.Environment;
 import org.apache.maven.executor.Executor;
 import org.apache.maven.executor.ExecutorRequest;
 import org.apache.maven.executor.ExecutorResult;
 import org.apache.maven.executor.MavenExecutorTestSupport;
+import org.apache.maven.executor.support.SimpleExecutionResult;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -92,5 +97,26 @@ public class ForkedMavenExecutorTest extends MavenExecutorTestSupport {
         assertEquals(0, result.exitCode().orElse(-1), output);
         assertTrue(
                 output.contains(userHome.resolve(".m2").resolve("settings.xml").toString()), output);
+    }
+
+    @Test
+    void mavenVersionSurvivesFilesLeftInWorkingDirectory() {
+        AtomicReference<Path> workingDirectory = new AtomicReference<>();
+        ForkedMavenExecutor executor = new ForkedMavenExecutor(Paths.get("")) {
+            @Override
+            protected ExecutorResult doExecute(ExecutorRequest request) {
+                try {
+                    workingDirectory.set(request.cwd());
+                    Files.createDirectories(request.cwd().resolve("logs"));
+                    Files.write(request.cwd().resolve("logs").resolve("maven.log"), new byte[] {'x'});
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return new SimpleExecutionResult(request, true, 0, "1.2.3\n", "");
+            }
+        };
+
+        assertEquals("1.2.3", executor.mavenVersion());
+        assertFalse(Files.exists(workingDirectory.get()));
     }
 }

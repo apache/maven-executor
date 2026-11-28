@@ -19,13 +19,16 @@
 package org.apache.maven.executor.forked;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.NoSuchElementException;
+import java.util.stream.Stream;
 
 import org.apache.maven.executor.Executor;
 import org.apache.maven.executor.ExecutorException;
@@ -89,10 +92,28 @@ public class ForkedMavenExecutor extends ProcessBuilderExecutorSupport implement
                             + result.stdOutString().orElse(""));
                 }
             } finally {
-                Files.deleteIfExists(cwd);
+                deleteQuietly(cwd);
             }
         } catch (IOException e) {
             throw new ExecutorException("Failed to determine maven version", e);
+        }
+    }
+
+    /**
+     * Deletes the directory with anything Maven left in it, such as a log file requested through MAVEN_ARGS. Best
+     * effort: a leftover temporary directory must not fail the version query.
+     */
+    private static void deleteQuietly(Path directory) {
+        try (Stream<Path> paths = Files.walk(directory)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException e) {
+                    // best effort
+                }
+            });
+        } catch (IOException | UncheckedIOException e) {
+            // best effort
         }
     }
 
