@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Uses Docker {@code -u} option, not supported on Windows.
+ * Uses Docker {@code -u} option, not supported on Windows; disabled on macOS as well.
  */
 @DisabledOnOs({OS.WINDOWS, OS.MAC})
 public class TestContainersExecutorTest {
