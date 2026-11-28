@@ -95,6 +95,14 @@ public class TestContainersExecutor implements Executor {
         command.add("-Duser.home=/var/maven-home");
         command.addAll(request.arguments());
 
+        // looked up here: a failure inside the container modifier would surface as a Testcontainers launch failure
+        String uid;
+        try {
+            uid = Integer.toString(detectUid(request.userHomeDirectory()));
+        } catch (UncheckedIOException e) {
+            throw new ExecutorException("Could not detect the owner of " + request.userHomeDirectory(), e.getCause());
+        }
+
         MemoizingOneShotStartupCheckStrategy startupCheckStrategy = new MemoizingOneShotStartupCheckStrategy();
         try (GenericContainer<?> container =
                 new GenericContainer<>(DockerImageName.parse(imageName + (imageTag != null ? ":" + imageTag : "")))) {
@@ -104,8 +112,7 @@ public class TestContainersExecutor implements Executor {
                     .withWorkingDirectory("/var/maven-project")
                     .withStartupCheckStrategy(startupCheckStrategy)
                     .withCommand(command.toArray(new String[0]))
-                    .withCreateContainerCmdModifier(
-                            cmd -> cmd.withUser(Integer.toString(detectUid(request.userHomeDirectory()))))
+                    .withCreateContainerCmdModifier(cmd -> cmd.withUser(uid))
                     .withEnv(env)
                     .start();
 
