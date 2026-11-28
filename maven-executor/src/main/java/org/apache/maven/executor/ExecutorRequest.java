@@ -226,12 +226,12 @@ public interface ExecutorRequest {
                 boolean skipMavenRc,
                 Duration executionTimeout) {
             this.command = command;
-            this.arguments = arguments;
+            this.arguments = copyOf(arguments);
             this.cwd = cwd;
             this.userHomeDirectory = userHomeDirectory;
-            this.jvmSystemProperties = jvmSystemProperties;
-            this.environmentVariables = environmentVariables;
-            this.jvmArguments = jvmArguments;
+            this.jvmSystemProperties = copyOf(jvmSystemProperties);
+            this.environmentVariables = copyOf(environmentVariables);
+            this.jvmArguments = copyOf(jvmArguments);
             this.grabOutputAsString = grabOutputAsString;
             this.stdIn = stdIn;
             this.stdOut = stdOut;
@@ -250,7 +250,7 @@ public interface ExecutorRequest {
         }
 
         public Builder arguments(List<String> arguments) {
-            this.arguments = requireNonNull(arguments, "arguments");
+            this.arguments = copyOf(requireNonNull(arguments, "arguments"));
             return this;
         }
 
@@ -273,7 +273,7 @@ public interface ExecutorRequest {
         }
 
         public Builder jvmSystemProperties(Map<String, String> jvmSystemProperties) {
-            this.jvmSystemProperties = jvmSystemProperties;
+            this.jvmSystemProperties = copyOf(jvmSystemProperties);
             return this;
         }
 
@@ -288,7 +288,7 @@ public interface ExecutorRequest {
         }
 
         public Builder environmentVariables(Map<String, String> environmentVariables) {
-            this.environmentVariables = environmentVariables;
+            this.environmentVariables = copyOf(environmentVariables);
             return this;
         }
 
@@ -303,7 +303,7 @@ public interface ExecutorRequest {
         }
 
         public Builder jvmArguments(List<String> jvmArguments) {
-            this.jvmArguments = jvmArguments;
+            this.jvmArguments = copyOf(jvmArguments);
             return this;
         }
 
@@ -349,6 +349,18 @@ public interface ExecutorRequest {
         public Builder executionTimeout(Duration executionTimeout) {
             this.executionTimeout = executionTimeout;
             return this;
+        }
+
+        /**
+         * The builder never keeps a caller's collection: it may be unmodifiable, and the single element methods
+         * add to what the builder holds.
+         */
+        private static List<String> copyOf(List<String> list) {
+            return list == null ? null : new ArrayList<>(list);
+        }
+
+        private static Map<String, String> copyOf(Map<String, String> map) {
+            return map == null ? null : new HashMap<>(map);
         }
 
         public ExecutorRequest build() {
