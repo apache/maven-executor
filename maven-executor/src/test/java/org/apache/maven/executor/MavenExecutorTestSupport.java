@@ -32,7 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.Timeout;
@@ -320,20 +319,19 @@ public abstract class MavenExecutorTestSupport {
         assertTrue(stdout.toString().contains("some-null"));
     }
 
-    @Disabled("mvn4 has a bug https://github.com/apache/maven/issues/10421 that prevents this test from passing")
     @Test
     void fs4WithDollar() throws Exception {
         layDownFiles(cwd);
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         execute(
-                Paths.get(Environment.MAVEN3_HOME),
+                Paths.get(Environment.MAVEN4_HOME),
                 null,
                 Collections.singletonList(customizedRequest()
                         .cwd(cwd)
                         .argument("-V")
                         .argument("help:evaluate")
                         .argument("-Dexpression=foo")
-                        .argument("-Dfoo=${bar}")
+                        .argument("-Dfoo=some-${bar}")
                         .stdOut(stdout)
                         .build()));
         System.out.println(stdout);

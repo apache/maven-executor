@@ -19,6 +19,7 @@
 package org.apache.maven.executor.test;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -34,9 +35,18 @@ public final class TestProjects {
         Path pom = cwd.resolve("pom.xml");
         Path submodulePom = cwd.resolve("submodule").resolve("pom.xml");
 
-        Files.copy(TestProjects.class.getResourceAsStream("simple-project-parent.pom"), pom);
+        copyResource("simple-project-parent.pom", pom);
 
         Files.createDirectories(submodulePom.getParent());
-        Files.copy(TestProjects.class.getResourceAsStream("simple-project-submodule.pom"), submodulePom);
+        copyResource("simple-project-submodule.pom", submodulePom);
+    }
+
+    private static void copyResource(String name, Path target) throws IOException {
+        try (InputStream resource = TestProjects.class.getResourceAsStream(name)) {
+            if (resource == null) {
+                throw new IOException("Resource not found: " + name);
+            }
+            Files.copy(resource, target);
+        }
     }
 }

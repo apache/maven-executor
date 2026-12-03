@@ -94,6 +94,9 @@ public class ExecutorHelperImpl implements ExecutorHelper {
                         executor.close();
                     } catch (ExecutorException e) {
                         exceptions.add(e);
+                    } catch (RuntimeException e) {
+                        // close the remaining executors as well
+                        exceptions.add(new ExecutorException("Could not close executor", e));
                     }
                 }
                 if (!exceptions.isEmpty()) {
