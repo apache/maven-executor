@@ -73,6 +73,13 @@ public interface ExecutorRequest {
 
     /**
      * Returns the map of Java System Properties to set before executing process.
+     * <p>
+     * Embedded executors set them as system properties of this JVM for the duration of the execution. Forked
+     * executors pass them as {@code -Dkey=value} through {@code MAVEN_OPTS}, so they are system properties of the
+     * forked JVM too. A value that contains whitespace is double-quoted, which {@code mvn.cmd} and the Maven 4
+     * {@code mvn} script honor; the Maven 3 Unix {@code mvn} script word-splits {@code MAVEN_OPTS}, so there such a
+     * value breaks the command line. The Maven 4 script evaluates {@code MAVEN_OPTS}, so {@code $}, backticks and
+     * {@code "} in a value are interpreted by the shell.
      *
      * @return an Optional containing the map of Java System Properties, or empty if not specified
      */
@@ -89,7 +96,10 @@ public interface ExecutorRequest {
     /**
      * Returns the list of extra JVM arguments to be passed to the forked process.
      * These arguments allow for customization of the JVM environment in which tool will run.
-     * This property is used ONLY by executors that spawn a new JVM.
+     * This property is used ONLY by executors that spawn a new JVM, which pass them through {@code MAVEN_OPTS}.
+     * The arguments are passed through as given: the caller is responsible for quoting any token that contains
+     * whitespace (the Maven 3 {@code mvn} script splits {@code MAVEN_OPTS} on whitespace, so such a token cannot be
+     * expressed there at all).
      *
      * @return an Optional containing the list of extra JVM arguments, or empty if not specified
      */
@@ -218,12 +228,12 @@ public interface ExecutorRequest {
                 boolean skipMavenRc,
                 Duration executionTimeout) {
             this.command = command;
-            this.arguments = arguments;
+            this.arguments = copyOf(arguments);
             this.cwd = cwd;
             this.userHomeDirectory = userHomeDirectory;
-            this.jvmSystemProperties = jvmSystemProperties;
-            this.environmentVariables = environmentVariables;
-            this.jvmArguments = jvmArguments;
+            this.jvmSystemProperties = copyOf(jvmSystemProperties);
+            this.environmentVariables = copyOf(environmentVariables);
+            this.jvmArguments = copyOf(jvmArguments);
             this.grabOutputAsString = grabOutputAsString;
             this.stdIn = stdIn;
             this.stdOut = stdOut;
@@ -242,7 +252,7 @@ public interface ExecutorRequest {
         }
 
         public Builder arguments(List<String> arguments) {
-            this.arguments = requireNonNull(arguments, "arguments");
+            this.arguments = copyOf(requireNonNull(arguments, "arguments"));
             return this;
         }
 
@@ -265,7 +275,7 @@ public interface ExecutorRequest {
         }
 
         public Builder jvmSystemProperties(Map<String, String> jvmSystemProperties) {
-            this.jvmSystemProperties = jvmSystemProperties;
+            this.jvmSystemProperties = copyOf(jvmSystemProperties);
             return this;
         }
 
@@ -280,7 +290,7 @@ public interface ExecutorRequest {
         }
 
         public Builder environmentVariables(Map<String, String> environmentVariables) {
-            this.environmentVariables = environmentVariables;
+            this.environmentVariables = copyOf(environmentVariables);
             return this;
         }
 
@@ -295,7 +305,7 @@ public interface ExecutorRequest {
         }
 
         public Builder jvmArguments(List<String> jvmArguments) {
-            this.jvmArguments = jvmArguments;
+            this.jvmArguments = copyOf(jvmArguments);
             return this;
         }
 
@@ -341,6 +351,18 @@ public interface ExecutorRequest {
         public Builder executionTimeout(Duration executionTimeout) {
             this.executionTimeout = executionTimeout;
             return this;
+        }
+
+        /**
+         * The builder never keeps a caller's collection: it may be unmodifiable, and the single element methods
+         * add to what the builder holds.
+         */
+        private static List<String> copyOf(List<String> list) {
+            return list == null ? null : new ArrayList<>(list);
+        }
+
+        private static Map<String, String> copyOf(Map<String, String> map) {
+            return map == null ? null : new HashMap<>(map);
         }
 
         public ExecutorRequest build() {

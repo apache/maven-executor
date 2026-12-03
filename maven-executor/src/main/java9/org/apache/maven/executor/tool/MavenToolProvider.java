@@ -26,8 +26,8 @@ import java.io.PrintWriter;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,8 +59,10 @@ import java.util.spi.ToolProvider;
  *     <li>{@code -MEX-env=ENV_NAME=value} to set environment variable; implies forked execution (multiple arguments may be present)</li>
  *     <li>{@code -MEX-jvm=value} to set JVM arguments; implies forked execution (multiple arguments may be present)</li>
  * </ul>
- * If any other {@code -MEX-} prefixed expression is found in arguments, that is not in the table above, error code
- * {@code -200} is returned.
+ * If any other {@code -MEX-} prefixed expression is found in arguments, that is not in the table above or has no
+ * {@code =value}, error code {@code -200} is returned, as it is when {@code mavenHome}, {@code cmd} or {@code cwd} is
+ * given more than once with different values. {@code -MEX-jsp=key} and {@code -MEX-env=ENV_NAME} without a value set
+ * an empty one.
  */
 public class MavenToolProvider implements ToolProvider {
     private static final String MEX_PREFIX = "-MEX-";
@@ -74,16 +76,23 @@ public class MavenToolProvider implements ToolProvider {
     public int run(PrintWriter out, PrintWriter err, String... args) {
         ArrayList<String> allArguments = new ArrayList<>(Arrays.asList(args));
 
-        String mavenHome = extractMTPSingleArgument(allArguments, "mavenHome").orElse(null);
-        String cmd = extractMTPSingleArgument(allArguments, "cmd").orElse(null);
-        String cwd = extractMTPSingleArgument(allArguments, "cwd").orElse(null);
+        String mavenHome;
+        String cmd;
+        String cwd;
+        try {
+            mavenHome = extractMTPSingleArgument(allArguments, "mavenHome").orElse(null);
+            cmd = extractMTPSingleArgument(allArguments, "cmd").orElse(null);
+            cwd = extractMTPSingleArgument(allArguments, "cwd").orElse(null);
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage());
+            return -200;
+        }
         Map<String, String> environmentVariables = extractMTPMapArgument(allArguments, "env").orElse(null);
         Map<String, String> jvmSystemProperties = extractMTPMapArgument(allArguments, "jsp").orElse(null);
-        Map<String, String> jvm = extractMTPMapArgument(allArguments, "jvm").orElse(Map.of());
-        List<String> jvmArguments = jvm.isEmpty() ? null : new ArrayList<>(jvm.keySet());
+        List<String> jvmArguments = extractMTPArguments(allArguments, "jvm");
 
         if (allArguments.stream().anyMatch(s -> s.startsWith(MEX_PREFIX))) {
-            err.println("unknown " + MEX_PREFIX + " argument found");
+            err.println("unknown " + MEX_PREFIX + " argument, or one without a value, found");
             return -200;
         }
 
@@ -118,7 +127,7 @@ public class MavenToolProvider implements ToolProvider {
             if (jvmSystemProperties != null) {
                 builder = builder.jvmSystemProperties(jvmSystemProperties);
             }
-            if (jvmArguments != null) {
+            if (!jvmArguments.isEmpty()) {
                 builder = builder.jvmArguments(jvmArguments);
             }
             ExecutorResult result = helper.execute(builder.build());
@@ -133,43 +142,53 @@ public class MavenToolProvider implements ToolProvider {
     }
 
     /**
-     * Looks in list for arguments that start with {@code MEX_PREFIX + name}, first found is removed from {@code allArguments}
-     * and used as result. If found, all {@code allArguments} list elements that start with {@code MEX_PREFIX + name} are
-     * removed as well, and found result is returned. If not found, empty {@link Optional} is returned.
+     * Returns the value of the {@code -MEX-name=value} argument, if any. Every {@code -MEX-name=value} argument is
+     * removed from {@code allArguments}.
+     *
+     * @throws IllegalArgumentException if the argument is given more than once with different values
      */
     private Optional<String> extractMTPSingleArgument(List<String> allArguments, String name) {
-        String key = MEX_PREFIX + name;
-        Optional<String> mtpArgument = allArguments.stream().filter(a -> a.startsWith(key)).findFirst();
-        if (mtpArgument.isPresent()) {
-            String argument = mtpArgument.get();
-            allArguments.removeIf(s -> s.equals(argument));
-            return Optional.of(argument.substring(key.length() + 1));
+        List<String> values = extractMTPArguments(allArguments, name);
+        if (values.stream().distinct().count() > 1) {
+            throw new IllegalArgumentException(MEX_PREFIX + name + " given more than once: " + values);
         }
-        return Optional.empty();
+        return values.stream().findFirst();
     }
 
     /**
-     * Looks in list for arguments that start with {@code MEX_PREFIX + name}, any found is removed from {@code allArguments}
-     * and added to result map, where key is substring between {@code MEX_PREFIX + name} and {@code =}, and value is
-     * substring after {@code =}, or null if there is no {@code =}.
-     * Method never returns empty map, rather empty {@link Optional}.
+     * Returns the {@code -MEX-name=key=value} arguments as a map, in the order given; a later key replaces an
+     * earlier one, and {@code -MEX-name=key} maps the key to an empty string. Every such argument is removed from
+     * {@code allArguments}. Method never returns empty map, rather empty {@link Optional}.
      */
     private Optional<Map<String, String>> extractMTPMapArgument(List<String> allArguments, String name) {
-        String key = MEX_PREFIX + name;
-        Map<String, String> result = new HashMap<>();
-        Iterator<String> li = allArguments.listIterator();
-        while (li.hasNext()) {
-            String argument = li.next();
-            if (argument.startsWith(key)) {
-                li.remove();
-                String arg = argument.substring(key.length() + 1);
-                if (arg.contains("=")) {
-                    result.put(arg.substring(0, arg.indexOf("=")), arg.substring(arg.indexOf("=") + 1));
-                } else {
-                    result.put(arg, null);
-                }
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String value : extractMTPArguments(allArguments, name)) {
+            int eq = value.indexOf('=');
+            if (eq < 0) {
+                result.put(value, "");
+            } else {
+                result.put(value.substring(0, eq), value.substring(eq + 1));
             }
         }
         return result.isEmpty() ? Optional.empty() : Optional.of(result);
+    }
+
+    /**
+     * Removes every {@code -MEX-name=value} argument from {@code allArguments} and returns the values, in the order
+     * given. An argument without {@code =} is left in place, and {@link #run(PrintWriter, PrintWriter, String...)}
+     * rejects it.
+     */
+    private List<String> extractMTPArguments(List<String> allArguments, String name) {
+        String prefix = MEX_PREFIX + name + "=";
+        List<String> result = new ArrayList<>();
+        Iterator<String> li = allArguments.iterator();
+        while (li.hasNext()) {
+            String argument = li.next();
+            if (argument.startsWith(prefix)) {
+                li.remove();
+                result.add(argument.substring(prefix.length()));
+            }
+        }
+        return result;
     }
 }
