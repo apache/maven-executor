@@ -61,11 +61,13 @@ class ProcessBuilderExecutorSupportTest {
     @Test
     void leavesSharedOutputStreamOpenAfterBothPumpsFinish() throws Exception {
         TrackingOutputStream shared = new TrackingOutputStream();
-        ExecutorRequest request = ExecutorRequest.mavenBuilder()
-                .stdOut(shared)
-                .stdErr(shared)
-                .build();
-        File classes = new File(OutputWriter.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        ExecutorRequest request =
+                ExecutorRequest.mavenBuilder().stdOut(shared).stdErr(shared).build();
+        File classes = new File(OutputWriter.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
         ProcessBuilder child = new ProcessBuilder(
                 System.getProperty("java.home") + "/bin/java", "-cp", classes.getPath(), OutputWriter.class.getName());
 
