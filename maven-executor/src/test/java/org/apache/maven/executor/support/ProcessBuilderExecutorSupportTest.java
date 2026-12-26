@@ -19,6 +19,7 @@
 package org.apache.maven.executor.support;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -55,6 +56,33 @@ class ProcessBuilderExecutorSupportTest {
         assertFalse(stdout.closed);
         assertFalse(stderr.closed);
         assertTrue(stderr.toString(StandardCharsets.UTF_8.name()).contains("version"));
+    }
+
+    @Test
+    void leavesSharedOutputStreamOpenAfterBothPumpsFinish() throws Exception {
+        TrackingOutputStream shared = new TrackingOutputStream();
+        ExecutorRequest request = ExecutorRequest.mavenBuilder()
+                .stdOut(shared)
+                .stdErr(shared)
+                .build();
+        File classes = new File(OutputWriter.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        ProcessBuilder child = new ProcessBuilder(
+                System.getProperty("java.home") + "/bin/java", "-cp", classes.getPath(), OutputWriter.class.getName());
+
+        ExecutorResult result = new TestSupport().doExecuteProcess(request, child);
+
+        assertTrue(result.success());
+        assertFalse(shared.closed);
+        String output = shared.toString(StandardCharsets.UTF_8.name());
+        assertTrue(output.contains("from-stdout"));
+        assertTrue(output.contains("from-stderr"));
+    }
+
+    public static class OutputWriter {
+        public static void main(String[] args) {
+            System.out.println("from-stdout");
+            System.err.println("from-stderr");
+        }
     }
 
     private static class TestSupport extends ProcessBuilderExecutorSupport {
