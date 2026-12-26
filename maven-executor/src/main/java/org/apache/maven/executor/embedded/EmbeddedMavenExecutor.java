@@ -111,7 +111,14 @@ public class EmbeddedMavenExecutor implements Executor {
     protected final InputStream originalStdin;
     protected final PrintStream originalStdout;
     protected final PrintStream originalStderr;
+
+    /**
+     * @deprecated Retained for subclasses that use the constructor-time snapshot. Each operation restores its own
+     *     snapshot of the caller's properties.
+     */
+    @Deprecated
     protected final Properties originalProperties;
+
     protected final ClassLoader originalClassLoader;
     protected final Map<Path, Context> contextMap;
 
@@ -138,8 +145,8 @@ public class EmbeddedMavenExecutor implements Executor {
         if (closed.get()) {
             throw new ExecutorException("Executor is closed");
         }
-        Properties originalProperties = new Properties();
-        originalProperties.putAll(System.getProperties());
+        Properties propertiesAtStart = new Properties();
+        propertiesAtStart.putAll(System.getProperties());
         validate(executorRequest);
         String command = executorRequest.command();
         Context context = contextMap.computeIfAbsent(
@@ -164,7 +171,7 @@ public class EmbeddedMavenExecutor implements Executor {
                 System.setOut(originalStdout);
                 System.setErr(originalStderr);
                 Thread.currentThread().setContextClassLoader(originalClassLoader);
-                System.setProperties(originalProperties);
+                System.setProperties(propertiesAtStart);
                 restoreRootLoggerHandlers(rootLoggerHandlers);
             }
         }
@@ -252,8 +259,8 @@ public class EmbeddedMavenExecutor implements Executor {
                     .forEach(mavenArgs::add);
         }
 
-        Properties originalProperties = new Properties();
-        originalProperties.putAll(System.getProperties());
+        Properties propertiesAtStart = new Properties();
+        propertiesAtStart.putAll(System.getProperties());
         try {
             Properties properties = prepareProperties(executorRequest);
             // set ahead of time, if the mavenHome points to Maven4, as ClassWorld Launcher needs this property
@@ -386,7 +393,7 @@ public class EmbeddedMavenExecutor implements Executor {
                 Thread.currentThread().setContextClassLoader(originalClassLoader);
             }
         } finally {
-            System.setProperties(originalProperties);
+            System.setProperties(propertiesAtStart);
         }
     }
 
@@ -439,8 +446,8 @@ public class EmbeddedMavenExecutor implements Executor {
     @Override
     public void close() throws ExecutorException {
         if (closed.compareAndSet(false, true)) {
-            Properties originalProperties = new Properties();
-            originalProperties.putAll(System.getProperties());
+            Properties propertiesAtStart = new Properties();
+            propertiesAtStart.putAll(System.getProperties());
             try {
                 Context context = contextMap.get(installationDirectory);
                 if (context != null) {
@@ -451,7 +458,7 @@ public class EmbeddedMavenExecutor implements Executor {
                     }
                 }
             } finally {
-                System.setProperties(originalProperties);
+                System.setProperties(propertiesAtStart);
             }
         }
     }
