@@ -86,6 +86,18 @@ There are some guidelines which will make applying PRs easier for us:
 
 If you plan to contribute on a regular basis, please consider filing a [contributor license agreement][cla].
 
+Building
+--------------------
+This project requires **JDK21** (matching the CI configuration in `Jenkinsfile`) and Apache Maven.
+Because this is a multi-module reactor project where modules such as `docker-exe` depend on `org.apache.maven.executor` (including its `module-info.java`), running standalone `mvn compile` may fail with `module not found : org.apache.maven.executor`. Run the full reactor build from the repository root instead:
+```sh
+# Compile and run unit tests across all modules
+mvn test
+
+# Run the full build and integration tests
+mvn -Prun-its verify
+```
+
 Additional Resources
 --------------------
 
